@@ -1,4 +1,4 @@
-import {app,api,$el} from "@/composable/comfyAPI";
+import {app,api} from "@/composable/comfyAPI";
 import {reboot, cleanVRAM} from "@/composable/easyuseAPI.js";
 import {$t} from "@/composable/i18n.js";
 import {isLocalNetwork, normalize} from "@/composable/util.js";
@@ -75,9 +75,9 @@ app.registerExtension({
             }
         }
         LiteGraph.ContextMenu.prototype = contextMenu.prototype;
-        if(getSetting('EasyUse.ContextMenu.NodesSort')){
-            LiteGraph.ContextMenu.prototype.addItem = contextMenuAddItem;
-        }
+        document.addEventListener('pointerover', showHoveredModelThumbnail, {passive:true})
+        document.addEventListener('pointerout', hideThumbnailOnLeave, {passive:true})
+        document.addEventListener('click', closeModelsThumbnail(), {capture:true, passive:true})
 
         // Force hide Model Thumbnail
         document.getElementById('graph-canvas').addEventListener('mouseenter',_=>{
@@ -114,6 +114,7 @@ app.registerExtension({
 
 
 /* Functions */
+const categoryHeader = content => ({content, disabled:true, className:'litemenu-title'})
 function serializeParentNodeMenu(context_menus){
     let basic_menus = []
     let others_menus = []
@@ -121,7 +122,7 @@ function serializeParentNodeMenu(context_menus){
         if(menu?.value && COMFYUI_NODE_BASIC_CATEGORY.includes(menu.value.split('/')[0])) basic_menus.push(menu)
         else others_menus.push(menu)
     })
-    return [...[{title:$t('ComfyUI Basic'),is_category_title:true}],...basic_menus,...[{title:$t('Others A~Z'),is_category_title:true}],...others_menus.sort((a,b)=>a.content.localeCompare(b.content))]
+    return [categoryHeader($t('ComfyUI Basic')),...basic_menus,categoryHeader($t('Others A~Z')),...others_menus.sort((a,b)=>a.content.localeCompare(b.content))]
 }
 
 
@@ -201,139 +202,21 @@ function encodeRFC3986URIComponent(str) {
         return str
     }
 }
-const isCustomItem = (value) => value && typeof value === "object" && "image" in value && value.content;
-function contextMenuAddItem(name, value, options){
-    var that = this;
-    options = options || {};
-    var element = document.createElement("div");
-    element.className = "litemenu-entry submenu";
-
-    var disabled = false;
-
-    if (value === null) {
-        element.classList.add("separator");
-    }
-    else if(value.is_category_title) {
-        element.classList.remove("litemenu-entry");
-        element.classList.remove("submenu");
-        element.classList.add("litemenu-title");
-        element.innerHTML = value.title;
-    }
-    else {
-        element.innerHTML = value && value.title ? value.title : name;
-        element.value = value;
-
-        if (value) {
-            if (value.disabled) {
-                disabled = true;
-                element.classList.add("disabled");
-            }
-            if (value.submenu || value.has_submenu) {
-                element.classList.add("has_submenu");
-            }
-        }
-
-        if (typeof value == "function") {
-            element.dataset["value"] = name;
-            element.onclick_callback = value;
-        } else {
-            element.dataset["value"] = value;
-        }
-
-        if (value.className) {
-            element.className += " " + value.className;
-        }
-    }
-    if (element && value?.thumbnail){
-        element.addEventListener("mouseenter", showModelsThumbnail(element, value, this.root),{passive:true})
-        element.addEventListener("mouseleave", closeModelsThumbnail(),{passive:true})
-        element.addEventListener("click",closeModelsThumbnail(),{passive:true})
-    }
-
-    this.root.appendChild(element);
-    if (!disabled) {
-        element.addEventListener("click", inner_onclick);
-    }
-    if (!disabled && options.autoopen) {
-        LiteGraph.pointerListenerAdd(element,"enter",inner_over);
-    }
-
-    function inner_over(e) {
-        var value = this.value;
-        if (!value || !value.has_submenu) {
-            return;
-        }
-        //if it is a submenu, autoopen like the item was clicked
-        inner_onclick.call(this, e);
-    }
-
-    //menu option clicked
-    function inner_onclick(e) {
-        var value = this.value;
-        var close_parent = true;
-
-        if (that.current_submenu) {
-            that.current_submenu.close(e);
-        }
-
-        //global callback
-        if (options.callback) {
-            var r = options.callback.call(
-                this,
-                value,
-                options,
-                e,
-                that,
-                options.node
-            );
-            if (r === true) {
-                close_parent = false;
-            }
-        }
-
-        //special cases
-        if (value) {
-            if (
-                value.callback &&
-                !options.ignore_item_callbacks &&
-                value.disabled !== true
-            ) {
-                //item callback
-                var r = value.callback.call(
-                    this,
-                    value,
-                    options,
-                    e,
-                    that,
-                    options.extra
-                );
-                if (r === true) {
-                    close_parent = false;
-                }
-            }
-            if (value.submenu) {
-                if (!value.submenu.options) {
-                    throw "ContextMenu submenu needs options";
-                }
-                var submenu = new that.constructor(value.submenu.options, {
-                    callback: value.submenu.callback,
-                    event: e,
-                    parentMenu: that,
-                    ignore_item_callbacks:
-                    value.submenu.ignore_item_callbacks,
-                    title: value.submenu.title,
-                    extra: value.submenu.extra,
-                    autoopen: options.autoopen
-                });
-                close_parent = false;
-            }
-        }
-
-        if (close_parent && !that.lock) {
-            that.close();
-        }
-    }
-    return element;
+const MODEL_ENTRY_CLASS = 'comfyui-easyuse-contextmenu-model'
+const thumbnailEntryOf = target => {
+    const entry = target instanceof Element ? target.closest('.litemenu-entry') : null
+    return entry?.value?.thumbnail ? entry : null
+}
+const showHoveredModelThumbnail = e => {
+    const entry = thumbnailEntryOf(e.target)
+    if (!entry || entry.contains(e.relatedTarget)) return
+    const root = entry.closest('.litecontextmenu')
+    if (root) showModelsThumbnail(entry, entry.value, root)(e)
+}
+const hideThumbnailOnLeave = e => {
+    const entry = thumbnailEntryOf(e.target)
+    if (!entry || entry.contains(e.relatedTarget)) return
+    closeModelsThumbnail()(e)
 }
 
 function spliceExtensions(fileName){
@@ -446,12 +329,11 @@ function setComboOptions(values, options){
             const host = window.location.host
             const base_url = `${protocol}//${host}`
             let src = folder ? `${base_url}/api/experiment/models/preview/${folder}/${pathIndex}/${encodeRFC3986URIComponent(value)}` : ''
-            let newContent = $el("div.comfyui-easyuse-contextmenu-model", {},[$el("span",{}, value)])
             return {
                 folder,
                 content: value,
                 fullName: value,
-                title: newContent.outerHTML,
+                className: MODEL_ENTRY_CLASS,
                 thumbnail:src,
                 callback: newCallback
             }
@@ -479,10 +361,6 @@ function setComboOptions(values, options){
     const foldersCount = Object.values(folders).length;
     const newValues = [];
     const addContent = (content, folderName='', fullName) => {
-        let newContent
-        newContent = $el("div.comfyui-easyuse-contextmenu-model", {},[
-            $el("span",{},content)
-        ])
         let folder = modelsList[fullName]?.folder
         let pathIndex = modelsList[fullName]?.pathIndex
         const protocol = window.location.protocol
@@ -494,7 +372,7 @@ function setComboOptions(values, options){
             content,
             fullName,
             thumbnail:enableModelThumbnail ? src : null,
-            title:newContent.outerHTML,
+            className: MODEL_ENTRY_CLASS,
             callback: newCallback
         }
     }
