@@ -1,6 +1,5 @@
 <template lang="pug">
 graphNodes
-img#easyuse-model-thumbnail
 toolBar(v-if="newMenuPosition == 'Disabled'")
 //- domWidgets
 </template>

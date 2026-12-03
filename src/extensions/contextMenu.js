@@ -1,114 +1,41 @@
-import {app,api} from "@/composable/comfyAPI";
+import {app} from "@/composable/comfyAPI";
 import {reboot, cleanVRAM} from "@/composable/easyuseAPI.js";
 import {$t} from "@/composable/i18n.js";
 import {isLocalNetwork, normalize} from "@/composable/util.js";
-import {toast} from "@/components/toast.js";
-import {COMFYUI_NODE_BASIC_CATEGORY, NODES_MAP_ID, NO_PREVIEW_IMAGE} from "@/constants";
+import {COMFYUI_NODE_BASIC_CATEGORY, NODES_MAP_ID} from "@/constants";
 import {getSetting} from "@/composable/settings.js";
-import {getWidgetByName, getWidgetValue} from "@/composable/node.js";
 
-let modelsList = {}
-let isPyssssNode = false
 /* Register Extension */
 app.registerExtension({
     name: 'Comfy.EasyUse.ContextMenu',
     async setup() {
         LGraphCanvas.onMenuAdd = onMenuAdd;
-        // Get Models List
-        getModelsList();
-        // ContextMenu ReWrite
-        const contextMenu = LiteGraph.ContextMenu;
-        LiteGraph.ContextMenu = function(values, options){
-            if(!(options?.callback) || values.some(i => typeof i !== 'string')) {
-                if (options.parentMenu) {
-                    // 1. contextmenu on submenu
-                }
-                // 2. contextmenu on a node
-                else if (options.extra) {
-
-                }
-                // 3. contextmenu on combo widget
-                else if (options.scale) {
-
-                }
-                // 4. contextmenu on canvas
-                else {
-                    const options_enabled = getSetting('EasyUse.ContextMenu.QuickOptions',null, 'At the forefront');
-                    if (options.hasOwnProperty('extra') && options_enabled !== 'Disable') {
-                        // add reboot and cleanup
-                        options_enabled == 'At the forefront' ? values.unshift(null) : values.push(null);
-                        if (isLocalNetwork(window.location.host)) {
-                            const reboot_icon = {
-                                content: `<i class="mdi mdi-refresh-circle comfyui-easyuse-error" style="margin-right:2px;font-size:16px"></i>${$t('Reboot ComfyUI')}`,
-                                callback: _ => reboot()
-                            }
-                            options_enabled == 'At the forefront' ? values.unshift(reboot_icon) : values.push(reboot_icon);
-                        }
-                        const vram_extra = getSetting('EasyUse.Hotkeys.cleanVRAMUsed',null, true) ? '('+normalize('Shift+r')+')' : ''
-                        const vram_icon = {
-                            content: `<i class="mdi mdi-rocket comfyui-easyuse-theme" style="margin-right:2px;font-size:16px"></i>${$t('Cleanup Of VRAM Usage')} ${vram_extra}`,
-                            callback: _ => cleanVRAM()
-                        }
-                        options_enabled == 'At the forefront' ? values.unshift(vram_icon) : values.push(vram_icon);
-                        const sitemap_extra = getSetting('EasyUse.Hotkeys.toggleNodesMap',null, true) ? '('+normalize('Shift+m')+')' : ''
-                        const map_icon = {
-                            content: `<i class="mdi mdi-sitemap comfyui-easyuse-warning" style="margin-right:2px;font-size:14px"></i>${$t('Nodes Map')} ${sitemap_extra}`,
-                            callback: _ => {
-                                const sidebarTab = app.extensionManager?.sidebarTab || app.extensionManager
-                                const activeSidebarTab = app.extensionManager.sidebarTab?.activeSidebarTabId || app.extensionManager?.activeSidebarTab
-                                if(activeSidebarTab == NODES_MAP_ID) sidebarTab.activeSidebarTabId = null
-                                else sidebarTab.activeSidebarTabId = NODES_MAP_ID
-                            }
-                        }
-                        options_enabled == 'At the forefront' ? values.unshift(map_icon) : values.push(map_icon);
-                    }
-
-                }
-                return contextMenu.apply(this, [...arguments]);
-            }
-            else{
-                const newValues = setComboOptions(values, options)
-                if(newValues)  {
-                    return contextMenu.call(this, newValues, options);
-                }
-                return contextMenu.apply(this, [...arguments]);
-            }
-        }
-        LiteGraph.ContextMenu.prototype = contextMenu.prototype;
-        document.addEventListener('pointerover', showHoveredModelThumbnail, {passive:true})
-        document.addEventListener('pointerout', hideThumbnailOnLeave, {passive:true})
-        document.addEventListener('click', closeModelsThumbnail(), {capture:true, passive:true})
-
-        // Force hide Model Thumbnail
-        document.getElementById('graph-canvas').addEventListener('mouseenter',_=>{
-            setTimeout(_=>{
-                const image_element = document.getElementById('easyuse-model-thumbnail')
-                if(!image_element || image_element.style.opacity == 0) return
-                image_element.style.display = 'none'
-                image_element.style.opacity = 0
-                image_element.style.left = '0px'
-                image_element.style.top = '0px'
-            },100)
-        })
     },
-    async beforeRegisterNodeDef(nodeType, nodeData, app) {
-        const onNodeCreated = nodeType.prototype.onNodeCreated;
-        if (["CheckpointLoader|pysssss", "LoraLoader|pysssss"].includes(nodeData.name)) {
-            nodeType.prototype.onNodeCreated = async function () {
-                onNodeCreated ? onNodeCreated.apply(this, []) : undefined;
-                let widget = getWidgetByName(this, 'lora_name') || getWidgetByName(this, 'ckpt_name')
-                if (widget) {
-                    let oldClick = widget.onClick
-                    widget.onClick = function (options) {
-                        isPyssssNode = true
-                        setTimeout(_=>{
-                            isPyssssNode = false
-                        },500)
-                        return oldClick.call(this, options)
-                    }
-                }
-            }
+    getCanvasMenuItems() {
+        if (getSetting('EasyUse.ContextMenu.QuickOptions', null, 'At the end') === 'Disable') return []
+        const items = [null]
+        if (isLocalNetwork(window.location.host)) {
+            items.push({
+                content: $t('Reboot ComfyUI'),
+                callback: _ => reboot()
+            })
         }
+        const vram_extra = getSetting('EasyUse.Hotkeys.cleanVRAMUsed',null, true) ? '('+normalize('Shift+r')+')' : ''
+        items.push({
+            content: `${$t('Cleanup Of VRAM Usage')} ${vram_extra}`,
+            callback: _ => cleanVRAM()
+        })
+        const sitemap_extra = getSetting('EasyUse.Hotkeys.toggleNodesMap',null, true) ? '('+normalize('Shift+m')+')' : ''
+        items.push({
+            content: `${$t('Nodes Map')} ${sitemap_extra}`,
+            callback: _ => {
+                const sidebarTab = app.extensionManager?.sidebarTab || app.extensionManager
+                const activeSidebarTab = app.extensionManager.sidebarTab?.activeSidebarTabId || app.extensionManager?.activeSidebarTab
+                if(activeSidebarTab == NODES_MAP_ID) sidebarTab.activeSidebarTabId = null
+                else sidebarTab.activeSidebarTabId = NODES_MAP_ID
+            }
+        })
+        return items
     }
 })
 
@@ -187,250 +114,4 @@ function onMenuAdd(node, options, e, prev_menu, callback) {
     }
     inner_onMenuAdded('',prev_menu);
     return false;
-}
-
-
-// ContextMenu AddItem
-function encodeRFC3986URIComponent(str) {
-    try{
-        return encodeURIComponent(str).replace(
-            /[!'()*]/g,
-            (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-        );
-    }
-    catch (e){
-        return str
-    }
-}
-const MODEL_ENTRY_CLASS = 'comfyui-easyuse-contextmenu-model'
-const thumbnailEntryOf = target => {
-    const entry = target instanceof Element ? target.closest('.litemenu-entry') : null
-    return entry?.value?.thumbnail ? entry : null
-}
-const showHoveredModelThumbnail = e => {
-    const entry = thumbnailEntryOf(e.target)
-    if (!entry || entry.contains(e.relatedTarget)) return
-    const root = entry.closest('.litecontextmenu')
-    if (root) showModelsThumbnail(entry, entry.value, root)(e)
-}
-const hideThumbnailOnLeave = e => {
-    const entry = thumbnailEntryOf(e.target)
-    if (!entry || entry.contains(e.relatedTarget)) return
-    closeModelsThumbnail()(e)
-}
-
-function spliceExtensions(fileName){
-    return fileName?.substring(0,fileName.lastIndexOf('.'))
-}
-function getExtensions(fileName){
-    return fileName?.substring(fileName.lastIndexOf('.') + 1)
-}
-
-const calculateImagePosition = (el, rootRect, bodyRect) => {
-    const {x} = el.getBoundingClientRect();
-    let {top, left} = rootRect;
-    const {width: bodyWidth, height: bodyHeight} = bodyRect;
-
-    const isSpaceRight = x <= bodyWidth;
-    if (isSpaceRight) {
-        left += rootRect.width;
-    }
-    const isSpaceBelow = rootRect.top <= bodyHeight;
-    if (!isSpaceBelow) {
-        top = bodyHeight;
-    }
-    return {left, top};
-}
-// Get Models List
-const getModelsList = async () => {
-    ['checkpoints','loras', 'diffusion_models'].map(async(cate)=>{
-        const models = await api.getModels(cate)
-        if(models?.length>0){
-            models.map(i=>{
-                modelsList[i.name] = {folder:cate, pathIndex:i.pathIndex}
-            })
-        }
-    })
-}
-const showModelsThumbnail = (el, value, root) => (e) => {
-    const image_show = src => {
-        setTimeout(_ =>{
-            const rootRect = root.getBoundingClientRect()
-            if(!rootRect) return
-            const bodyRect = document.body.getBoundingClientRect();
-            if (!bodyRect) return;
-            const { left, top } = calculateImagePosition(el, rootRect, bodyRect);
-            const image_element = document.getElementById('easyuse-model-thumbnail')
-            image_element.src = src
-            image_element.style.left = `${left}px`
-            image_element.style.top = `${top}px`
-            image_element.style.display = 'block'
-            image_element.style.opacity = 1
-            image_element.onerror = _=> {
-                image_element.src = NO_PREVIEW_IMAGE
-            }
-        },10)
-    }
-
-    if(modelsList?.[value.fullName]?.img){
-        let img = modelsList[value.fullName].img
-        img == 'no_preview_image' ?  image_show(NO_PREVIEW_IMAGE) : image_show(img.src)
-    }else{
-        let img = new Image()
-        img.src = value.thumbnail
-        img.onload = _ => {
-            modelsList[value.fullName].img = img
-            image_show(value.thumbnail)
-        }
-        img.onerror = _ => {
-            img = null
-            modelsList[value.fullName].img = 'no_preview_image'
-            image_show(NO_PREVIEW_IMAGE)
-        }
-    }
-
-}
-const closeModelsThumbnail = () => (e) => {
-    const image_element = document.getElementById('easyuse-model-thumbnail')
-    if(!image_element || image_element.style.opacity == 0) return
-    image_element.style.display = 'none'
-    image_element.style.opacity = 0
-    image_element.style.left = '0px'
-    image_element.style.top = '0px'
-}
-
-// display model thumbnails preview
-function setComboOptions(values, options){
-    const enableModelThumbnail = getSetting('EasyUse.ContextMenu.ModelsThumbnails',null);
-    const enableSubDirectories = getSetting('EasyUse.ContextMenu.SubDirectories',null);
-    if(!enableModelThumbnail && !enableSubDirectories) return null;
-    if(isPyssssNode) return null;
-    // Allow Extensions
-    const allow_extensions = ['ckpt', 'pt', 'bin', 'pth', 'safetensors', 'gguf']
-    if(values?.length>0){
-        const ext = getExtensions(values[values.length-1]);
-        if(!allow_extensions.includes(ext)) return null;
-    }
-
-    // setCallback
-    const oldcallback = options.callback;
-    const originalValues = [...values];
-    options.callback = null;
-    const newCallback = (item,options) => {
-        if(['None','无','無','なし'].includes(item.content)) oldcallback('None',options)
-        else oldcallback(originalValues.find(i => i.endsWith(item.content),options));
-    };
-    // only enable models thumbnails
-    if(enableModelThumbnail && !enableSubDirectories){
-        return values.map(value => {
-            let folder = modelsList[value]?.folder
-            let pathIndex = modelsList[value]?.pathIndex
-            const protocol = window.location.protocol
-            const host = window.location.host
-            const base_url = `${protocol}//${host}`
-            let src = folder ? `${base_url}/api/experiment/models/preview/${folder}/${pathIndex}/${encodeRFC3986URIComponent(value)}` : ''
-            return {
-                folder,
-                content: value,
-                fullName: value,
-                className: MODEL_ENTRY_CLASS,
-                thumbnail:src,
-                callback: newCallback
-            }
-        })
-    }
-
-    const compatValues = values;
-    const folders = {};
-    const specialOps = [];
-    const folderless = [];
-
-    for(const value of compatValues){
-        const splitBy = value.indexOf('/') > -1 ? '/' : '\\';
-        const valueSplit = value.split(splitBy);
-        if(valueSplit.length > 1){
-            const key = valueSplit.shift();
-            folders[key] = folders[key] || [];
-            folders[key].push({value:valueSplit.join(splitBy),fullValue:value});
-        }else if(value === 'CHOOSE' || value.startsWith('DISABLE ')){
-            specialOps.push({value, fullValue:value});
-        }else{
-            folderless.push({value, fullValue:value});
-        }
-    }
-    const foldersCount = Object.values(folders).length;
-    const newValues = [];
-    const addContent = (content, folderName='', fullName) => {
-        let folder = modelsList[fullName]?.folder
-        let pathIndex = modelsList[fullName]?.pathIndex
-        const protocol = window.location.protocol
-        const host = window.location.host
-        const base_url = `${protocol}//${host}`
-        let src = folder ? `${base_url}/api/experiment/models/preview/${folder}/${pathIndex}/${encodeRFC3986URIComponent(fullName)}` : ''
-        return {
-            folder,
-            content,
-            fullName,
-            thumbnail:enableModelThumbnail ? src : null,
-            className: MODEL_ENTRY_CLASS,
-            callback: newCallback
-        }
-    }
-    if(foldersCount > 0){
-        const add_sub_folder = (folder, folderName) => {
-            let subs = []
-            let less = []
-            const b = folder.map(({value:name,fullValue:fullName})=> {
-                const _folders = {};
-                const splitBy = name.indexOf('/') > -1 ? '/' : '\\';
-                const valueSplit = name.split(splitBy);
-                if(valueSplit.length > 1){
-                    const key = valueSplit.shift();
-                    _folders[key] = _folders[key] || [];
-                    _folders[key].push({value:valueSplit.join(splitBy),fullValue:fullName});
-                }
-                const foldersCount = Object.values(folders).length;
-                if(foldersCount > 0){
-                    let key = Object.keys(_folders)[0]
-                    if(key && _folders[key]) subs.push({key, value:_folders[key][0]})
-                    else{
-                        less.push(addContent(name,key,fullName))
-                    }
-                }
-                return addContent(name,folderName,fullName)
-            })
-            if(subs.length>0){
-                let subs_obj = {}
-                subs.forEach(item => {
-                    subs_obj[item.key] = subs_obj[item.key] || []
-                    subs_obj[item.key].push(item.value)
-                })
-                return [...Object.entries(subs_obj).map(f => {
-                    return {
-                        content: f[0],
-                        has_submenu: true,
-                        callback: () => {},
-                        submenu: {
-                            options: add_sub_folder(f[1], f[0]),
-                        }
-                    }
-                }),...less]
-            }
-            else return b
-        }
-
-        for(const [folderName,folder] of Object.entries(folders)){
-            newValues.push({
-                content:folderName,
-                has_submenu:true,
-                callback:() => {},
-                submenu:{
-                    options:add_sub_folder(folder,folderName),
-                }
-            });
-        }
-    }
-    newValues.push(...folderless.map(f => addContent(f.value, '', f.fullValue)));
-    if(specialOps.length > 0) newValues.push(...specialOps.map(f => addContent(f.value, '', f.fullValue)));
-    return newValues;
 }

@@ -72,17 +72,4 @@
     z-index: 10;
     will-change: transform;
   }
-
-  &-model{
-    position:relative;
-  }
-}
-#easyuse-model-thumbnail{
-  display: none;
-  position: fixed;
-  z-index:9999;
-  width:200px;
-  height:auto;
-  opacity: 0;
-  @include transition5();
 }
