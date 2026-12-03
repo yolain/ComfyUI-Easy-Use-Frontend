@@ -46,18 +46,6 @@ export default {
         defaultValue: true,
     },
     // ContextMenu
-    subDirectories:{
-        id: 'EasyUse.ContextMenu.SubDirectories',
-        name: 'Enable contextMenu auto nest subdirectories',
-        type: 'boolean',
-        defaultValue: false,
-    },
-    modelsThumbnails:{
-        id: 'EasyUse.ContextMenu.ModelsThumbnails',
-        name: 'Enable model thumbnails display',
-        type: 'boolean',
-        defaultValue: false,
-    },
     rightMenuNodesSort:{
         id: 'EasyUse.ContextMenu.NodesSort',
         name: 'Enable right-click menu to add node A~Z sorting',
@@ -68,8 +56,8 @@ export default {
         id: 'EasyUse.ContextMenu.QuickOptions',
         name: 'Use three shortcut buttons in the right-click menu',
         type: 'combo',
-        options:['At the forefront', 'At the end', 'Disable'],
-        defaultValue: 'At the forefront',
+        options:['At the end', 'Disable'],
+        defaultValue: 'At the end',
     },
     // Nodes
     nodesRuntime:{
