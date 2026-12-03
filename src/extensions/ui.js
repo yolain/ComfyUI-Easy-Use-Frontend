@@ -36,7 +36,6 @@ const NODE_CUSTOM_COLORS = {
 }
 let NODE_COLOR_THEMES = LGraphCanvas.node_colors
 let control_mode = null
-let color_palettes = null
 let color_palette = null
 let monitor = null
 let prefix = '👽 '
@@ -48,28 +47,62 @@ for(let i in settings) {
     addSetting(settings[i])
 }
 
+const EASYUSE_PALETTES = Object.fromEntries([obsidian, obsidian_dark, milk_white].map(t => [t.ColorPalette.id, t.ColorPalette]))
+const CUSTOM_PALETTES_ID = 'Comfy.CustomColorPalettes'
+const PALETTE_SETTING_ID = 'EasyUse.Theme.ColorPalette'
+const NO_PALETTE = 'None'
+
+addSetting({
+    id: PALETTE_SETTING_ID,
+    name: 'EasyUse color palette',
+    tooltip: 'Adds the chosen EasyUse palette to your color palettes and switches to it. Reload to apply the EasyUse node styling.',
+    type: 'combo',
+    options: [NO_PALETTE, ...Object.keys(EASYUSE_PALETTES)],
+    defaultValue: NO_PALETTE,
+    onChange: (value, oldValue) => {
+        if (oldValue === undefined || !EASYUSE_PALETTES[value]) return
+        return selectEasyUsePalette(value)
+    }
+})
+
+function storedCustomPalettes() {
+    return {...(getSetting(CUSTOM_PALETTES_ID) || {})}
+}
+
+async function selectEasyUsePalette(id) {
+    const palette = EASYUSE_PALETTES[id]
+    const stored = storedCustomPalettes()[id]
+    const colorPaletteService = app.extensionManager?.colorPalette
+    if (!stored && colorPaletteService?.addCustomColorPalette) await colorPaletteService.addCustomColorPalette(palette)
+    else if (!stored || (stored.version || 0) < palette.version) await setSetting(CUSTOM_PALETTES_ID, {...storedCustomPalettes(), [id]: palette})
+    await setSetting('Comfy.ColorPalette', id)
+}
+
+function removeUnusedEasyUsePalettes(activeId) {
+    const palettes = storedCustomPalettes()
+    let changed = false
+    for (const [id, palette] of Object.entries(EASYUSE_PALETTES)) {
+        const stored = palettes[id]
+        if (!stored || stored.name !== palette.name) continue
+        if (id !== activeId) delete palettes[id]
+        else if ((stored.version || 0) < palette.version) palettes[id] = palette
+        else continue
+        changed = true
+    }
+    if (changed) setSetting(CUSTOM_PALETTES_ID, palettes)
+    if (EASYUSE_PALETTES[getSetting(PALETTE_SETTING_ID)] && getSetting(PALETTE_SETTING_ID) !== activeId) setSetting(PALETTE_SETTING_ID, NO_PALETTE)
+}
+
 import {useChainCallback, useTryCatchCallback} from "@/composable/utils/useChainCallback.js";
 /* Register Extension */
 let OriginDrawNodeWidgets = null;
 registerExtension({
     name: 'Comfy.EasyUse.UI',
     init() {
-        const id = 'Comfy.CustomColorPalettes'
-        const storge_key = 'Comfy.Settings.Comfy.CustomColorPalettes'
         const current_id = 'Comfy.ColorPalette'
         const current_storge_key = 'Comfy.Settings.Comfy.ColorPalette'
-        if (!color_palettes) color_palettes = getSetting(id, storge_key, {})
         if (!color_palette) color_palette = getSetting(current_id, current_storge_key) || 'dark'
-        // Compare custom theme version & Set to settings
-        if (!color_palettes?.obsidian?.version || color_palettes.obsidian.version < obsidian.ColorPalette.version) {
-            color_palettes.obsidian = obsidian.ColorPalette
-            color_palettes.obsidian_dark = obsidian_dark.ColorPalette
-            setSetting(id, color_palettes, storge_key)
-        }
-        if (!color_palettes || !color_palettes?.milk_white?.version || color_palettes.milk_white.version < milk_white.ColorPalette.version) {
-            color_palettes.milk_white = milk_white.ColorPalette
-            setSetting(id, color_palettes, storge_key)
-        }
+        removeUnusedEasyUsePalettes(color_palette)
         // When color palette is obsidian or obsidian_dark or milk_white
         if (custom_themes.includes(color_palette)) {
             document.body.classList += ' comfyui-easyuse'
