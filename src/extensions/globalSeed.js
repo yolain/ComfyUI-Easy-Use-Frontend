@@ -27,9 +27,14 @@ function globalSeedHandler(event) {
 
 api.addEventListener("easyuse-global-seed", globalSeedHandler);
 
+function hasGlobalSeedNode(output) {
+    return Object.values(output || {}).some(node => node?.class_type == 'easy globalSeed');
+}
+
 function addSeedWidgetsToWorkflow(prompt, graph) {
     const workflow = prompt?.workflow;
     if (!workflow || typeof workflow !== 'object') return prompt;
+    if (!hasGlobalSeedNode(prompt.output)) return prompt;
 
     workflow.seed_widgets = {};
     const nodes = graph?._nodes_by_id || {};
