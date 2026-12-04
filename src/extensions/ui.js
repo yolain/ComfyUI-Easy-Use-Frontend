@@ -55,7 +55,7 @@ const NO_PALETTE = 'None'
 addSetting({
     id: PALETTE_SETTING_ID,
     name: 'EasyUse color palette',
-    tooltip: 'Adds the chosen EasyUse palette to your color palettes and switches to it. Reload to apply the EasyUse node styling.',
+    tooltip: 'Switches to the chosen EasyUse palette. On ComfyUI frontends that cannot list extension themes, it is also added to your color palettes. Reload to apply the EasyUse node styling.',
     type: 'combo',
     options: [NO_PALETTE, ...Object.keys(EASYUSE_PALETTES)],
     defaultValue: NO_PALETTE,
@@ -98,6 +98,7 @@ import {useChainCallback, useTryCatchCallback} from "@/composable/utils/useChain
 let OriginDrawNodeWidgets = null;
 registerExtension({
     name: 'Comfy.EasyUse.UI',
+    themes: Object.values(EASYUSE_PALETTES).map(preset => ({preset})),
     init() {
         const current_id = 'Comfy.ColorPalette'
         const current_storge_key = 'Comfy.Settings.Comfy.ColorPalette'
