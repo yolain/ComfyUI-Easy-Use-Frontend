@@ -83,6 +83,7 @@ export default {
     "Styles Selector Display Type": "样式选择器显示类型",
     "Styles Selector Display Type, if set to 'Grid', it will display as a Grid, if set to 'List', it will display as a list": "样式选择器显示类型，如果设置为“网格”，则显示为网格，如果设置为“列表”，则显示为列表",
     "Use three shortcut buttons in the right-click menu": "在右键菜单中使用三个快捷按钮",
+    "EasyUse color palette": "EasyUse 配色方案",
     "Enable Nodes Map": "启用节点组管理",
     "Display Groups Only": "仅显示组",
     "Display Node ID": "显示节点ID",
